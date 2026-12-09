@@ -1,0 +1,7 @@
+schema = 1
+id = "omp-status"
+name = "omp Status"
+version = "0.1.0"
+description = "Agent status dots on tab icons: running, waiting for you, finished."
+icon = "app-omp"
+window = "window.luau"

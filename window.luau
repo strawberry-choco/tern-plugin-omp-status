@@ -1,0 +1,187 @@
+--!strict
+-- omp-status, window half: status dots on tab rows, in the vertical
+-- sidebar and the horizontal tab bar alike.
+--
+--   accent  running            warn  waiting for you (blocked)
+--   ok      finished            bad  failed
+--
+-- Tern tracks every agent pane. Running and waiting reach the tab icon as
+-- data-st, so those dots are plain CSS over [data-pane][data-st] and
+-- restyle the moment Tern repaints the icon. A finished or failed turn is
+-- a tab alert the icon does not carry, so that mark is a rule for the
+-- pane's row: agent_finished adds it when the turn ended unseen, and
+-- focusing the tab (or its next turn starting) drops it. A finish that
+-- lands while its tab is not the active one also toasts.
+--
+-- Unseen results live in tern.kv, which every window half of this plugin
+-- shares, so a reload does not relight them. No polling, and no
+-- cx.agents:list() (its synchronous call has stalled window hooks in
+-- production before): everything is event-driven.
+--
+-- chrome.tab_title is not used: it never reaches the vertical sidebar.
+
+-- Pane -> how its unseen turn ended ("res": "done" | "failed"); nil while
+-- there is nothing to show.
+local function res_key(pane: number): string
+	return "res:" .. tostring(pane)
+end
+
+local function pending(pane: number): string?
+	return tern.kv.get(res_key(pane))
+end
+
+local function set_pending(pane: number, result: string?)
+	tern.kv.set(res_key(pane), result)
+end
+
+-- The sheet installed last, so unchanged rebuilds restyle nothing.
+local installed: string? = nil
+
+-- Tern's own data-st indicator, reshaped into a 7 px dot at the icon's
+-- right edge, above a manual tab color and clear of split stacking.
+-- Proven geometry; only the per-state colors are ours.
+local BASE = [[
+:is(#sidebar,#tabbar) .tn-dk {position:static;display:flex;align-items:center;gap:2px;width:auto;height:16px;z-index:1;}
+:is(#sidebar,#tabbar) .tn-dk-c {position:static;display:grid;width:13px;height:13px;transform:none;filter:none;animation:none;z-index:auto;}
+:is(#sidebar,#tabbar) .tn-dk-c .tn-dk-g {position:static;width:100%;height:100%;}
+#sidebar .nav-row {padding-right:24px;}
+#tabbar .tt {padding-right:24px;}
+:is(#sidebar,#tabbar) .tn-tc {position:absolute;right:10px;top:50%;margin-top:-3.5px;z-index:0;}
+#tabbar .tt .fc {display:none;}
+:is(#sidebar,#tabbar) .tn-dk-c[data-st]::after {display:none;right:10px;top:50%;bottom:auto;margin-top:-3.5px;width:7px;height:7px;animation:none;opacity:1;}
+]]
+
+local function rebuild(cx: WindowCx)
+	local rules: { string } = { BASE }
+	for _, pane in cx.session:panes() do
+		if pane.kind == "agent" then
+			local id = pane.pane
+			local sel = string.format(':is(#sidebar,#tabbar) .tn-dk-c[data-pane="%d"]', id)
+			-- Live states, straight off the icon Tern repaints.
+			table.insert(rules, sel .. "[data-st='working']::after{display:block;background:var(--accent);z-index:1;}")
+			table.insert(rules, sel .. "[data-st='waiting']::after{display:block;background:var(--warn);z-index:3;}")
+			-- Bells, and any finish a future Tern does put on the icon,
+			-- ride the icon the same way.
+			table.insert(rules, sel .. "[data-st='done']::after," .. sel .. "[data-st='bell']::after{display:block;background:var(--ok);z-index:2;}")
+			table.insert(rules, sel .. "[data-st='failed']::after{display:block;background:var(--bad);z-index:4;}")
+			-- The finish mark: the icon carries no data-st for a finished
+			-- agent turn, so paint the pane's row while an unseen result is
+			-- pending, colored by how the turn ended.
+			local result = pending(id)
+			if result ~= nil then
+				local failed = result == "failed"
+				table.insert(rules, string.format(
+					':is(#sidebar .nav-row, #tabbar .tt):has(.tn-dk-c[data-pane="%d"])::after'
+						.. '{content:"";position:absolute;right:10px;top:50%%;margin-top:-3.5px;'
+						.. "width:7px;height:7px;background:%s;z-index:%d;}",
+					id,
+					if failed then "var(--bad)" else "var(--ok)",
+					if failed then 4 else 2
+				))
+			end
+		end
+	end
+	local css = table.concat(rules, "\n")
+	if css ~= installed then
+		installed = css
+		tern.css("dots", css)
+	end
+end
+
+-- The entry runs before any event can reach us, and a reload re-runs the
+-- entry without window_start, so learn once from a timer's fresh cx.
+tern.timer(0, function(cx: WindowCx?)
+	if cx ~= nil then
+		rebuild(cx)
+	end
+end)
+
+tern.on("window_start", function(cx: WindowCx)
+	rebuild(cx)
+end)
+
+-- Agent panes appear and leave: follow the rules.
+tern.on("pane_created", function(_ev: PaneEvent, cx: WindowCx)
+	rebuild(cx)
+end)
+
+tern.on("pane_closed", function(ev: PaneEvent, cx: WindowCx)
+	set_pending(ev.pane, nil)
+	rebuild(cx)
+end)
+
+tern.on("tab_created", function(_ev: TabEvent, cx: WindowCx)
+	rebuild(cx)
+end)
+
+tern.on("tab_closed", function(_ev: TabEvent, cx: WindowCx)
+	rebuild(cx)
+end)
+
+-- Shells typed into, directories and titles: these cover panes arriving
+-- from the daemon, which fire no pane_created, and an omp session started
+-- at a prompt, whose kind turns agent as its surface opens.
+tern.on("title", function(_ev: TitleEvent, cx: WindowCx)
+	rebuild(cx)
+end)
+
+tern.on("cwd", function(_ev: CwdEvent, cx: WindowCx)
+	rebuild(cx)
+end)
+
+tern.on("command_started", function(_ev: CommandStartedEvent, cx: WindowCx)
+	rebuild(cx)
+end)
+
+tern.on("command_finished", function(_ev: CommandFinishedEvent, cx: WindowCx)
+	rebuild(cx)
+end)
+
+tern.on("session_ended", function(_ev: SessionEndedEvent, cx: WindowCx)
+	rebuild(cx)
+end)
+
+-- A new turn makes the next finish news again.
+tern.on("agent_state", function(ev: AgentStateEvent, cx: WindowCx)
+	if ev.new == "working" then
+		set_pending(ev.pane, nil)
+	end
+	rebuild(cx)
+end)
+
+tern.on("agent_finished", function(ev: AgentFinishedEvent, cx: WindowCx)
+	if ev.result == "done" or ev.result == "failed" then
+		local focused = cx.session:focused()
+		local seen = focused ~= nil
+			and cx.session:tab_of(focused) == cx.session:tab_of(ev.pane)
+		if seen then
+			set_pending(ev.pane, nil) -- watched live: no mark, no toast
+		else
+			set_pending(ev.pane, ev.result)
+			local info = cx.session:pane(ev.pane)
+			local title = if info ~= nil and info.title ~= "" then info.title else "Agent"
+			cx:toast(
+				if ev.result == "done" then "success" else "error",
+				title,
+				if ev.result == "done" then "Turn finished" else "Turn failed"
+			)
+		end
+	else -- exited or closed: the agent is gone
+		set_pending(ev.pane, nil)
+	end
+	rebuild(cx)
+end)
+
+-- Visiting a tab retires its unseen finish marks.
+tern.on("focus", function(ev: FocusEvent, cx: WindowCx)
+	local cleared = false
+	for _, pane in cx.session:panes() do
+		if pane.kind == "agent" and pane.tab == ev.tab and pending(pane.pane) ~= nil then
+			set_pending(pane.pane, nil)
+			cleared = true
+		end
+	end
+	if cleared then
+		rebuild(cx)
+	end
+end)
