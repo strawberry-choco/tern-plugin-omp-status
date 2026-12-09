@@ -40,6 +40,8 @@ local installed: string? = nil
 -- Tern's own data-st indicator, reshaped into a 7 px dot at the icon's
 -- right edge, above a manual tab color and clear of split stacking.
 -- Proven geometry; only the per-state colors are ours.
+-- Suppress ::before too: position:static on .tn-dk/.tn-dk-c would otherwise
+-- let Tern's working tile gloss (inset:0) escape onto the entire tab row.
 local BASE = [[
 :is(#sidebar,#tabbar) .tn-dk {position:static;display:flex;align-items:center;gap:2px;width:auto;height:16px;z-index:1;}
 :is(#sidebar,#tabbar) .tn-dk-c {position:static;display:grid;width:13px;height:13px;transform:none;filter:none;animation:none;z-index:auto;}
@@ -49,6 +51,7 @@ local BASE = [[
 :is(#sidebar,#tabbar) .tn-tc {position:absolute;right:10px;top:50%;margin-top:-3.5px;z-index:0;}
 #tabbar .tt .fc {display:none;}
 :is(#sidebar,#tabbar) .tn-dk-c[data-st]::after {display:none;right:10px;top:50%;bottom:auto;margin-top:-3.5px;width:7px;height:7px;animation:none;opacity:1;}
+:is(#sidebar,#tabbar) .tn-dk-c[data-st]::before {display:none;}
 ]]
 
 local function rebuild(cx: WindowCx)
