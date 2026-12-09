@@ -1,29 +1,25 @@
 # omp-status
 
-Shows the status of each agent pane as a colored dot on its tab — in the
-vertical sidebar and the horizontal tab bar alike, so a tab you are not
-looking at still says what its agent is doing:
+Shows what the agent in each tab is doing, right on the tab — so a tab
+you are not looking at still tells you when to come back.
+
+Each tab that runs an agent (omp in a tab, or omp typed at a prompt) gets
+a small colored dot at the right edge of the tab:
 
 | Dot | Meaning |
 | --- | --- |
-| accent | Running — the agent is working |
-| warn | Blocked — a question or approval prompt waits for you |
-| ok | Finished — the last turn ended, **until you focus that tab** |
-| bad | Failed — the last turn failed, until you focus that tab |
+| accent | The agent is working |
+| warn | The agent is blocked — a question or permission prompt waits for you |
+| ok | The agent finished its task |
+| bad | The agent's task failed |
 
-A finish that lands while its tab is not the active one also toasts the
-tab's title. The next turn replaces the mark with *running* again.
+The finished and failed dots mean "news you haven't seen yet": they
+appear only when the task ended while you were in another tab, and go
+away when you open that tab. While you are elsewhere, a finishing task
+also shows a toast with the tab's title, so you notice it right away.
+When the agent starts its next task, the dot switches back to *working*.
 
-Any pane Tern tracks as an agent is covered: agent blocks and shells
-running `omp` typed at the prompt. No polling, nothing parsed, no host
-half: running and waiting are plain CSS over the `data-st` attribute Tern
-already keeps on each tab icon, while a finished turn (a tab alert the
-icon does not carry) is a rule for the pane's tab row, added by the
-`agent_finished` event and dropped when you view the tab. Unseen results
-persist in the plugin's `tern.kv`, so a reload does not relight them.
-
-`tern.chrome.tab_title` is not used: it never reaches the vertical
-sidebar, and title text carries no state.
+Works the same in the vertical sidebar and the horizontal tab bar.
 
 ## Install
 
@@ -31,6 +27,8 @@ sidebar, and title text carries no state.
 tern plugin link <this folder>
 ```
 
-Every window keeps its own dots. Tab names and titles are untouched; the
-only layout change is 24 px of right padding on tab rows, so the dot
-clears the label.
+To take it out again:
+
+```sh
+tern plugin unlink omp-status
+```
