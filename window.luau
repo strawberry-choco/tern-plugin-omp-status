@@ -57,13 +57,14 @@ local function rebuild(cx: WindowCx)
 		if pane.kind == "agent" then
 			local id = pane.pane
 			local sel = string.format(':is(#sidebar,#tabbar) .tn-dk-c[data-pane="%d"]', id)
-			-- Live states, straight off the icon Tern repaints.
-			table.insert(rules, sel .. "[data-st='working']::after{display:block;background:var(--accent);z-index:1;}")
-			table.insert(rules, sel .. "[data-st='waiting']::after{display:block;background:var(--warn);z-index:3;}")
+			-- Live states, straight off the icon Tern repaints. Fixed
+			-- colors, legible in light and dark themes alike.
+			table.insert(rules, sel .. "[data-st='working']::after{display:block;background:#4c9eff;z-index:1;}")
+			table.insert(rules, sel .. "[data-st='waiting']::after{display:block;background:#e3c04b;z-index:3;}")
 			-- Bells, and any finish a future Tern does put on the icon,
 			-- ride the icon the same way.
-			table.insert(rules, sel .. "[data-st='done']::after," .. sel .. "[data-st='bell']::after{display:block;background:var(--ok);z-index:2;}")
-			table.insert(rules, sel .. "[data-st='failed']::after{display:block;background:var(--bad);z-index:4;}")
+			table.insert(rules, sel .. "[data-st='done']::after," .. sel .. "[data-st='bell']::after{display:block;background:#4cbb70;z-index:2;}")
+			table.insert(rules, sel .. "[data-st='failed']::after{display:block;background:#ef6b73;z-index:4;}")
 			-- The finish mark: the icon carries no data-st for a finished
 			-- agent turn, so paint the pane's row while an unseen result is
 			-- pending, colored by how the turn ended.
@@ -75,7 +76,7 @@ local function rebuild(cx: WindowCx)
 						.. '{content:"";position:absolute;right:10px;top:50%%;margin-top:-3.5px;'
 						.. "width:7px;height:7px;background:%s;z-index:%d;}",
 					id,
-					if failed then "var(--bad)" else "var(--ok)",
+					if failed then "#ef6b73" else "#4cbb70",
 					if failed then 4 else 2
 				))
 			end

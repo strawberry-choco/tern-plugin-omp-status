@@ -8,16 +8,16 @@ a small colored dot at the right edge of the tab:
 
 | Dot | Meaning |
 | --- | --- |
-| accent | The agent is working |
-| warn | The agent is blocked — a question or permission prompt waits for you |
-| ok | The agent finished its task |
-| bad | The agent's task failed |
+| Blue | The agent is working |
+| Amber | The agent is blocked — a question or permission prompt waits for you |
+| Green | The agent finished its task |
+| Red | The agent's task failed |
 
-The finished and failed dots mean "news you haven't seen yet": they
-appear only when the task ended while you were in another tab, and go
-away when you open that tab. While you are elsewhere, a finishing task
-also shows a toast with the tab's title, so you notice it right away.
-When the agent starts its next task, the dot switches back to *working*.
+The green and red dots mean "news you haven't seen yet": they appear only
+when the task ended while you were in another tab, and go away when you
+open that tab. While you are elsewhere, a finishing task also shows a
+toast with the tab's title, so you notice it right away. When the agent
+starts its next task, the dot switches back to blue.
 
 Works the same in the vertical sidebar and the horizontal tab bar.
 
