@@ -67,14 +67,16 @@ local function rebuild(cx: WindowCx)
 			table.insert(rules, sel .. "[data-st='failed']::after{display:block;background:#ef6b73;z-index:4;}")
 			-- The finish mark: the icon carries no data-st for a finished
 			-- agent turn, so paint the pane's row while an unseen result is
-			-- pending, colored by how the turn ended.
+			-- pending, colored by how the turn ended. Tern's sheet rounds the
+			-- icon's ::after but nothing styles a row's, so this rule needs
+			-- its own border-radius or the mark reads as a square.
 			local result = pending(id)
 			if result ~= nil then
 				local failed = result == "failed"
 				table.insert(rules, string.format(
 					':is(#sidebar .nav-row, #tabbar .tt):has(.tn-dk-c[data-pane="%d"])::after'
 						.. '{content:"";position:absolute;right:10px;top:50%%;margin-top:-3.5px;'
-						.. "width:7px;height:7px;background:%s;z-index:%d;}",
+						.. "width:7px;height:7px;border-radius:50%%;background:%s;z-index:%d;}",
 					id,
 					if failed then "#ef6b73" else "#4cbb70",
 					if failed then 4 else 2
