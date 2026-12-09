@@ -5,13 +5,14 @@
 --   accent  running            warn  waiting for you (blocked)
 --   ok      finished            bad  failed
 --
--- Tern tracks every agent pane. Running and waiting reach the tab icon as
--- data-st, so those dots are plain CSS over [data-pane][data-st] and
--- restyle the moment Tern repaints the icon. A finished or failed turn is
--- a tab alert the icon does not carry, so that mark is a rule for the
--- pane's row: agent_finished adds it when the turn ended unseen, and
--- focusing the tab (or its next turn starting) drops it. A finish that
--- lands while its tab is not the active one also toasts.
+-- Tern tracks every agent and terminal pane. Running, waiting and bell reach
+-- the tab icon as data-st, so those dots are plain CSS over [data-pane][data-st]
+-- and restyle the moment Tern repaints the icon. A finished or failed turn or
+-- command is a tab alert the icon does not carry, so that mark is a rule for
+-- the pane's row: agent_finished / command_finished adds it when work ended
+-- unseen, and focusing the tab (or the next turn/command starting) drops it.
+-- An unseen agent finish always toasts; an unseen terminal command toasts only
+-- once it ran at least TERMINAL_TOAST_MS so quick commands stay quiet.
 --
 -- Unseen results live in tern.kv, which every window half of this plugin
 -- shares, so a reload does not relight them. No polling, and no
@@ -19,6 +20,13 @@
 -- production before): everything is event-driven.
 --
 -- chrome.tab_title is not used: it never reaches the vertical sidebar.
+
+-- Minimum duration (ms) for an unseen terminal command to also fire a toast.
+local TERMINAL_TOAST_MS = 3000
+
+local function is_tracked(kind: PaneKind?): boolean
+	return kind == "agent" or kind == "terminal"
+end
 
 -- Pane -> how its unseen turn ended ("res": "done" | "failed"); nil while
 -- there is nothing to show.
@@ -59,8 +67,9 @@ local BASE = [[
 
 local function rebuild(cx: WindowCx)
 	local rules: { string } = { BASE }
+	local failed_rows: { string } = {}
 	for _, pane in cx.session:panes() do
-		if pane.kind == "agent" then
+		if is_tracked(pane.kind) then
 			local id = pane.pane
 			local sel = string.format(':is(#sidebar,#tabbar) .tn-dk-c[data-pane="%d"]', id)
 			-- Live states, straight off the icon Tern repaints. Fixed
@@ -79,16 +88,21 @@ local function rebuild(cx: WindowCx)
 			local result = pending(id)
 			if result ~= nil then
 				local failed = result == "failed"
-				table.insert(rules, string.format(
+				local rule = string.format(
 					':is(#sidebar .nav-row, #tabbar .tt):has(.tn-dk-c[data-pane="%d"])::after'
 						.. '{content:"";position:absolute;right:10px;top:50%%;margin-top:-3.5px;'
 						.. "width:7px;height:7px;border-radius:50%%;background:%s;z-index:%d;}",
 					id,
 					if failed then "#ef6b73" else "#4cbb70",
 					if failed then 4 else 2
-				))
+				)
+				-- Emit failed row rules last so red wins over green in split tabs.
+				table.insert(if failed then failed_rows else rules, rule)
 			end
 		end
+	end
+	for _, rule in failed_rows do
+		table.insert(rules, rule)
 	end
 	local css = table.concat(rules, "\n")
 	if css ~= installed then
@@ -138,11 +152,35 @@ tern.on("cwd", function(_ev: CwdEvent, cx: WindowCx)
 	rebuild(cx)
 end)
 
-tern.on("command_started", function(_ev: CommandStartedEvent, cx: WindowCx)
+tern.on("command_started", function(ev: CommandStartedEvent, cx: WindowCx)
+	local info = cx.session:pane(ev.pane)
+	if info ~= nil and info.kind == "terminal" then
+		set_pending(ev.pane, nil)
+	end
 	rebuild(cx)
 end)
 
-tern.on("command_finished", function(_ev: CommandFinishedEvent, cx: WindowCx)
+tern.on("command_finished", function(ev: CommandFinishedEvent, cx: WindowCx)
+	local info = cx.session:pane(ev.pane)
+	if info ~= nil and info.kind == "terminal" then
+		local focused = cx.session:focused()
+		local seen = focused ~= nil
+			and cx.session:tab_of(focused) == cx.session:tab_of(ev.pane)
+		if seen then
+			set_pending(ev.pane, nil) -- watched live: no mark, no toast
+		else
+			local ok = ev.status == 0
+			set_pending(ev.pane, if ok then "done" else "failed")
+			if ev.took_ms >= TERMINAL_TOAST_MS then
+				local title = if info.title ~= "" then info.title else "Terminal"
+				cx:toast(
+					if ok then "success" else "error",
+					title,
+					if ok then "Command finished" else "Command failed"
+				)
+			end
+		end
+	end
 	rebuild(cx)
 end)
 
@@ -185,7 +223,7 @@ end)
 tern.on("focus", function(ev: FocusEvent, cx: WindowCx)
 	local cleared = false
 	for _, pane in cx.session:panes() do
-		if pane.kind == "agent" and pane.tab == ev.tab and pending(pane.pane) ~= nil then
+		if is_tracked(pane.kind) and pane.tab == ev.tab and pending(pane.pane) ~= nil then
 			set_pending(pane.pane, nil)
 			cleared = true
 		end
